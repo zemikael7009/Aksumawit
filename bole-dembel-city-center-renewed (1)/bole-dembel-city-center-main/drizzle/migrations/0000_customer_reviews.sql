@@ -1,0 +1,11 @@
+CREATE TABLE public.customer_reviews (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 80), stars integer NOT NULL CHECK (stars BETWEEN 1 AND 5), comment text NOT NULL CHECK (char_length(btrim(comment)) BETWEEN 10 AND 2000), ceremony text NOT NULL DEFAULT '' CHECK (char_length(ceremony) <= 80), created_at timestamptz NOT NULL DEFAULT now());
+GRANT SELECT ON public.customer_reviews TO anon, authenticated;
+GRANT INSERT (name, stars, comment, ceremony) ON public.customer_reviews TO anon, authenticated;
+GRANT ALL ON public.customer_reviews TO service_role;
+ALTER TABLE public.customer_reviews ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Public customer stories" ON public.customer_reviews FOR SELECT TO anon, authenticated USING (true);
+CREATE POLICY "Visitors submit customer stories" ON public.customer_reviews FOR INSERT TO anon, authenticated WITH CHECK (true);
+CREATE INDEX customer_reviews_created_idx ON public.customer_reviews (created_at DESC, id DESC);
+CREATE FUNCTION public.customer_review_summary() RETURNS TABLE(total bigint, average numeric, five bigint, four bigint, three bigint, two bigint, one bigint) LANGUAGE sql STABLE SECURITY INVOKER SET search_path = public AS $$ SELECT count(*), coalesce(avg(stars),0), count(*) FILTER (WHERE stars=5),count(*) FILTER (WHERE stars=4),count(*) FILTER (WHERE stars=3),count(*) FILTER (WHERE stars=2),count(*) FILTER (WHERE stars=1) FROM public.customer_reviews $$;
+REVOKE ALL ON FUNCTION public.customer_review_summary() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.customer_review_summary() TO anon, authenticated, service_role;
